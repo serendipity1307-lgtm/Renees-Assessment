@@ -1,0 +1,95 @@
+from pathlib import Path
+from docx import Document
+import difflib
+
+
+def lines(path):
+    doc = Document(path)
+    out = []
+    for i, p in enumerate(doc.paragraphs):
+        t = " ".join(p.text.replace("\ufffc", " ").split())
+        if t:
+            out.append(f"P{i}: {t}")
+    for ti, table in enumerate(doc.tables):
+        for ri, row in enumerate(table.rows):
+            try:
+                vals = [" ".join(c.text.replace("\ufffc", " ").split()) for c in row.cells]
+            except ValueError:
+                continue
+            if any(vals):
+                out.append(f"T{ti}R{ri}: " + " | ".join(vals))
+    return out
+
+
+target = Path(r"C:\Users\seren\OneDrive\Desktop\Renee_TAE401_Assessments\Assess_Competence_working file copy.docx")
+reference = Path(r"C:\Users\seren\OneDrive\Desktop\TAEASS404_412\Assessment\Joanna_Payne_Assessment_Evidence\JP_Cl_AssessCompetence_AE_Sk2of2_Combined_Parts1-5.docx")
+diff = difflib.unified_diff(lines(reference), lines(target), fromfile=str(reference), tofile=str(target), n=1)
+Path(r"C:\Users\seren\OneDrive\Documents\ChatGPT\TAEASS404_412\work\assess_competence_audit\joanna_vs_renee.diff.txt").write_text("\n".join(diff), encoding="utf-8")
+work/assess_competence_audit/extract_sources.py
+from __future__ import annotations
+
+import json
+import hashlib
+import sys
+from pathlib import Path
+
+import pdfplumber
+from docx import Document
+from docx.oxml.ns import qn
+
+
+def fmt_run(run):
+    color = None
+    try:
+        if run.font.color and run.font.color.rgb:
+            color = str(run.font.color.rgb)
+    except Exception:
+        pass
+    highlight = None
+    try:
+        highlight = str(run.font.highlight_color) if run.font.highlight_color else None
+    except Exception:
+        pass
+    return {
+        "text": run.text,
+        "bold": bool(run.bold),
+        "italic": bool(run.italic),
+        "font": run.font.name,
+        "size": float(run.font.size.pt) if run.font.size else None,
+        "color": color,
+        "highlight": highlight,
+    }
+
+
+def docx_report(path: Path):
+    doc = Document(path)
+    paragraphs = []
+    for i, p in enumerate(doc.paragraphs):
+        if p.text.strip() or p.runs:
+            paragraphs.append({
+                "index": i,
+                "style": p.style.name if p.style else None,
+                "text": p.text,
+                "runs": [fmt_run(r) for r in p.runs if r.text],
+            })
+    tables = []
+    for ti, table in enumerate(doc.tables):
+        rows = []
+        for ri, row in enumerate(table.rows):
+            cells = []
+            try:
+                row_cells = row.cells
+            except ValueError:
+                row_cells = []
+                for tc in row._tr.tc_lst:
+                    from docx.table import _Cell
+                    row_cells.append(_Cell(tc, table))
+            for ci, cell in enumerate(row_cells):
+                cells.append({
+                    "index": ci,
+                    "text": "\n".join(p.text for p in cell.paragraphs),
+                    "paragraphs": [
+                        {
+work/assess_competence_audit/format_report.py
+work/assess_competence_audit/revise_assessment.py
+work/assess_competence_audit/summarise_candidate_evidence.py
